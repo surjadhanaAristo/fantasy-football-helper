@@ -1,4 +1,4 @@
-import type { LeagueSummary, ProfileView, SleeperLookupResult, WeekReport } from './types'
+import type { DashboardItem, LeagueSummary, ProfileView, SleeperLookupResult, WeekReport } from './types'
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -22,6 +22,7 @@ const post = (body: unknown) => ({ method: 'POST', body: JSON.stringify(body) })
 const enc = encodeURIComponent
 
 export const api = {
+  dashboard: () => call<DashboardItem[]>('/dashboard'),
   profiles: () => call<LeagueSummary[]>('/profiles'),
   profile: (id: string) => call<ProfileView>(`/profiles/${enc(id)}`),
   week: (id: string, week?: number) =>

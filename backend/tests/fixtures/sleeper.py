@@ -41,3 +41,28 @@ PLAYERS = {
     "4984": {"full_name": "Josh Allen", "position": "QB", "team": "BUF"},
     "KC": {"first_name": "Kansas City", "last_name": "Chiefs", "position": "DEF", "team": "KC"},
 }
+
+MATCHUPS = [
+    {"roster_id": 1, "matchup_id": 3, "points": 12.5},
+    {"roster_id": 2, "matchup_id": 3, "points": 8.0},
+]
+
+
+def _proj(pid, pos, team, opp, **stats):
+    return {"player_id": pid, "team": team, "opponent": opp, "stats": stats,
+            "player": {"position": pos, "team": team, "first_name": "P", "last_name": pid}}
+
+
+PROJECTIONS = [
+    _proj("4046", "QB", "KC", "DEN", pass_yd=280, pass_td=2),
+    _proj("9509", "RB", "ATL", "NO", rush_yd=90, rush_td=1),
+    _proj("6794", "WR", "MIN", "GB", rec=6, rec_yd=80),
+    _proj("4984", "QB", "BUF", "MIA", pass_yd=250, pass_td=2),
+    _proj("KC", "DEF", "KC", "DEN", sack=2),
+    _proj("FA_TE", "TE", "SF", "SEA", rec=5, rec_yd=60),
+]
+STATS = [{"player_id": "4046", "stats": {"pass_yd": 150, "pass_td": 1}}]
+SCHEDULE = [
+    {"week": 16, "home": "KC", "away": "DEN", "status": "in_game"},
+    {"week": 16, "home": "ATL", "away": "NO", "status": "pre_game"},
+]

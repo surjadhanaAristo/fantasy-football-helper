@@ -61,3 +61,25 @@ def test_lookup_and_import(client):
 def test_unknown_user(client):
     r = client.post("/api/sleeper/leagues", json={"username": "nobody"})
     assert r.status_code == 404
+
+
+def test_week_and_dashboard(client):
+    client.post("/api/sleeper/import", json={"league_id": "L100", "user_id": "u1"})
+    r = client.get("/api/profiles/sleeper:L100/week")
+    assert r.status_code == 200, r.text
+    week = r.json()
+    assert week["week"] == 16
+    qb = week["lineup"][0]["current"]
+    assert qb["locked"] and qb["actual"] == 10.0  # 150 yards * 0.04 + 1 TD * 4
+    assert week["matchup"]["opponent_name"] == "sam" and week["matchup"]["my_live"] == 12.5
+    assert week["waivers"][0]["player"]["id"] == "FA_TE"
+
+    items = client.get("/api/dashboard").json()
+    assert len(items) == 1 and items[0]["report"]["week"] == 16 and items[0]["error"] is None
+
+
+def test_week_needs_a_team(client):
+    client.post("/api/sleeper/import", json={"league_id": "L100"})
+    r = client.get("/api/profiles/sleeper:L100/week")
+    assert r.status_code == 400
+    assert client.get("/api/dashboard").json()[0]["error"] == "Pick your team in this league first."

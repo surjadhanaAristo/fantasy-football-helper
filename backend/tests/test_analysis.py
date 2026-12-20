@@ -86,3 +86,4 @@ def test_week_report():
     assert m.opponent_name == "sam" and m.opponent_expected == 18.0
     assert 0 < m.win_probability < 1 and m.my_live == 4.0
     assert any("empty" in w for w in r.warnings)
+    assert any(w.startswith("Justin Jefferson is questionable") for w in r.warnings)

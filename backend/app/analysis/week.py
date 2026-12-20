@@ -17,6 +17,7 @@ from app.models import LeagueProfile, Player, Team
 # Statuses that mean the player won't play, and how much to trust the rest.
 WONT_PLAY = {"Out", "IR", "Sus", "PUP", "NA", "COV"}
 INJURY_DISCOUNT = {"Doubtful": 0.25}
+GAME_TIME_DECISION = {"Questionable", "Doubtful"}
 # Rough game-to-game spread of a player's score, as a share of the projection.
 POINTS_SPREAD = 0.45
 # With no game clock, assume a game in progress is about half done.
@@ -206,6 +207,17 @@ def build_week_report(profile: LeagueProfile, data: WeekData, waiver_limit: int 
             warnings.append(f"Your {slot_name} slot is empty.")
         elif not p.locked and p.projected == 0 and p.note:
             warnings.append(f"{p.name} is starting, but: {p.note}.")
+
+    # Game-time decisions: for each questionable or doubtful player in the best lineup,
+    # name the bench player to swap in if they're ruled out.
+    for i, p in enumerate(best_players):
+        if p and not p.locked and p.injury_status in GAME_TIME_DECISION:
+            backup = max((b for b in roster.values() if b.id not in best_ids and not b.locked
+                          and b.expected > 0 and eligible(s.roster_slots[i], b.position)),
+                         key=lambda b: b.expected, default=None)
+            plan = f"If they're ruled out, start {backup.name} ({backup.expected:.1f})." if backup \
+                else "You have no healthy backup for that slot, so check waivers."
+            warnings.append(f"{p.name} is {p.injury_status.lower()}. {plan}")
 
     # Waivers: projected players on no roster in this league whose games haven't started.
     rostered = {data.to_sleeper_id.get(pid, pid) for t in profile.teams for pid in t.starters + t.bench + t.reserve}

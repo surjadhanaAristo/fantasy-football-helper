@@ -185,17 +185,13 @@ async def _matchup(p: LeagueProfile, week: int, db: ProfileStore) -> dict | None
         return None
 
 
-@app.get("/api/profiles/{profile_id}/week", response_model=WeekReport)
-async def week_report(profile_id: str, week: int | None = None, db: ProfileStore = Depends(store)):
-    p = db.get(profile_id)
-    if not p:
-        raise HTTPException(404, "League not found.")
+async def _week_report(p: LeagueProfile, week: int | None, db: ProfileStore) -> WeekReport:
     if datetime.now(timezone.utc) - p.imported_at > timedelta(minutes=10):
         p = await _reimport(p, db)  # lineups and injuries change through the week
     if not p.my_team_id:
         raise HTTPException(400, "Pick your team in this league first.")
-    week = week or await _guard(sleeper().current_week())
     sc = sleeper()
+    week = week or await _guard(sc.current_week())
     data = WeekData(
         week=week,
         projections=await _guard(sc.projections(p.season, week)),
@@ -205,6 +201,32 @@ async def week_report(profile_id: str, week: int | None = None, db: ProfileStore
         matchup=await _matchup(p, week, db),
     )
     return build_week_report(p, data)
+
+
+@app.get("/api/profiles/{profile_id}/week", response_model=WeekReport)
+async def week_report(profile_id: str, week: int | None = None, db: ProfileStore = Depends(store)):
+    p = db.get(profile_id)
+    if not p:
+        raise HTTPException(404, "League not found.")
+    return await _week_report(p, week, db)
+
+
+class DashboardItem(BaseModel):
+    league: LeagueSummary
+    report: WeekReport | None = None
+    error: str | None = None
+
+
+@app.get("/api/dashboard", response_model=list[DashboardItem])
+async def dashboard(db: ProfileStore = Depends(store)):
+    """This week's report for every league, so the home screen can show them all at once."""
+    items = []
+    for p in db.all():
+        try:
+            items.append(DashboardItem(league=summarize(p), report=await _week_report(p, None, db)))
+        except HTTPException as e:
+            items.append(DashboardItem(league=summarize(p), error=str(e.detail)))
+    return items
 
 
 class MyTeam(BaseModel):

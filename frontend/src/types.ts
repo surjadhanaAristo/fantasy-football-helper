@@ -135,3 +135,9 @@ export interface WeekReport {
   waivers: WaiverPick[]
   matchup: Matchup | null
 }
+
+export interface DashboardItem {
+  league: LeagueSummary
+  report: WeekReport | null
+  error: string | null
+}

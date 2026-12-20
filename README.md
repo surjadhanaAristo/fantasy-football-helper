@@ -12,29 +12,38 @@ with one profile per league and analysis that respects each league's own setting
     It only depends on `app/models.py`, so it is the place to experiment.
 - `frontend/` is the web app (React + Vite), built mobile-first.
 
-## Run it locally
+## Run it
+
+You need Python 3 and Node.js (the LTS version from nodejs.org). Then:
 
 ```sh
-# Backend (http://localhost:8000)
-python3 -m venv .venv && . .venv/bin/activate
-pip install -r backend/requirements-dev.txt
-cd backend && uvicorn app.main:app --reload
-
-# Front end with hot reload (http://localhost:5173, forwards /api to the backend)
-cd frontend && npm install && npm run dev
+git clone https://github.com/surjadhanaAristo/fantasy-football-helper
+cd fantasy-football-helper
+./run.sh
 ```
 
-To open it on your phone, run both on your computer and visit `http://<your-computer's-LAN-IP>:5173`
-from a phone on the same Wi-Fi.
+It sets itself up the first time, then prints two addresses: one for this computer
+(http://localhost:8000) and one for your phone on the same Wi-Fi. Anyone on that Wi-Fi can open
+the app while it runs, so only run it on networks you trust.
 
-Or run everything from one server: `cd frontend && npm run build`, then start the backend. It serves the
-built app at http://localhost:8000.
+### Developing
+
+```sh
+# API with auto-reload (http://localhost:8000)
+cd backend && ../.venv/bin/uvicorn app.main:app --reload
+# Front end with hot reload (http://localhost:5173, forwards /api to the API)
+cd frontend && npm run dev
+```
 
 ## Tests
 
 ```sh
-cd backend && python -m pytest
+./check.sh          # backend tests, front-end type check, lint and build (offline)
+./check.sh --live   # also imports a real Sleeper league and builds its weekly report
+                    # (set SLEEPER_USERNAME=<your username> first)
 ```
+
+GitHub runs `./check.sh` on every push.
 
 ## Importing leagues
 

@@ -6,27 +6,27 @@ import { SLOT_LABELS } from './slots'
 const fmt = (n: number | null | undefined) => (n ?? 0).toFixed(1)
 
 export function WeekTab({ profileId, hasTeam }: { profileId: string; hasTeam: boolean }) {
-  const [report, setReport] = useState<WeekReport | null>(null)
   const [week, setWeek] = useState<number | undefined>(undefined)
   const [currentWeek, setCurrentWeek] = useState<number | null>(null)
-  const [error, setError] = useState<string | null>(null)
-  const [loading, setLoading] = useState(false)
+  // The last answer, tagged with the week it was for, so a newer request can tell it's stale.
+  const [result, setResult] = useState<{ week?: number; report?: WeekReport; error?: string } | null>(null)
 
   useEffect(() => {
     if (!hasTeam) return
     let stale = false
-    setLoading(true)
-    setError(null)
     api.week(profileId, week)
       .then((r) => {
         if (stale) return
-        setReport(r)
+        setResult({ week, report: r })
         if (week === undefined) setCurrentWeek(r.week)
       })
-      .catch((e: Error) => !stale && setError(e.message))
-      .finally(() => !stale && setLoading(false))
+      .catch((e: Error) => !stale && setResult({ week, error: e.message }))
     return () => { stale = true }
   }, [profileId, week, hasTeam])
+
+  const loading = !result || result.week !== week
+  const report = result?.report
+  const error = result && result.week === week ? result.error : undefined
 
   if (!hasTeam) return <p className="muted">Pick your team on the Rosters tab first.</p>
   if (error) return <p className="error">{error}</p>
@@ -145,6 +145,14 @@ function MatchupCard({ report }: { report: WeekReport }) {
         <strong>{pct}%</strong> chance to win
         {m.my_best_expected > m.my_expected + 0.5 && ' with the moves below'}
       </p>
+      <details className="help">
+        <summary>{m.opponent_name}'s lineup</summary>
+        <ul className="list">
+          {m.opponent_lineup.map((p, i) => (
+            <PlayerLine key={i} slot={report.lineup[i]?.slot ?? ''} player={p} />
+          ))}
+        </ul>
+      </details>
     </div>
   )
 }
