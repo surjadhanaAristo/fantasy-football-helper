@@ -6,7 +6,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 [ -d .venv ] || python3 -m venv .venv
-.venv/bin/pip install -q -r backend/requirements-dev.txt
+.venv/bin/pip install -q --disable-pip-version-check -r backend/requirements-dev.txt
 [ -d frontend/node_modules ] || (cd frontend && npm install --silent)
 
 echo "== Backend tests"

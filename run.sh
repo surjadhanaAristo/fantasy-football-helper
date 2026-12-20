@@ -11,7 +11,7 @@ if [ ! -d .venv ]; then
   echo "First run: setting up Python…"
   python3 -m venv .venv
 fi
-.venv/bin/pip install -q -r backend/requirements.txt
+.venv/bin/pip install -q --disable-pip-version-check -r backend/requirements.txt
 
 echo "Building the web app…"
 (cd frontend && { [ -d node_modules ] || npm install --silent; } && npm run build --silent >/dev/null)
