@@ -18,8 +18,8 @@ LEAGUE = {
 USER_LEAGUES = [{"league_id": "L100", "name": "Sunday Crew", "season": "2026", "total_rosters": 2}]
 
 LEAGUE_USERS = [
-    {"user_id": "u1", "display_name": "ari", "metadata": {"team_name": "Ari's Aces"}},
-    {"user_id": "u2", "display_name": "sam", "metadata": {}},
+    {"user_id": "u1", "display_name": "ari", "metadata": {"team_name": "  Ari's Aces "}},
+    {"user_id": "u2", "display_name": "sam", "metadata": {"team_name": "   "}},
 ]
 
 ROSTERS = [

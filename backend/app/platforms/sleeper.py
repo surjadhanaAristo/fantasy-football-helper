@@ -117,8 +117,8 @@ def build_profile(league: dict, rosters: list[dict], users: list[dict],
     my_team_id = None
     for r in rosters:
         owner = users_by_id.get(r.get("owner_id") or "", {})
-        team_name = (owner.get("metadata") or {}).get("team_name") or owner.get("display_name") \
-            or f"Team {r['roster_id']}"
+        team_name = ((owner.get("metadata") or {}).get("team_name") or "").strip() \
+            or owner.get("display_name") or f"Team {r['roster_id']}"
         starters = [p for p in (r.get("starters") or [])]
         reserve = list(r.get("reserve") or []) + list(r.get("taxi") or [])
         active_starters = {p for p in starters if p != EMPTY_SLOT}
