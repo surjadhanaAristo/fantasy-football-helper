@@ -36,7 +36,14 @@ built app at http://localhost:8000.
 cd backend && python -m pytest
 ```
 
+## Importing leagues
+
+- **Sleeper**: enter your username and pick leagues. Sleeper's API is public, so no login is needed.
+- **ESPN**: paste the league's URL (or its id). Private leagues also need the `espn_s2` and `SWID`
+  cookies from a signed-in browser. They are stored only in the local database, are never sent back
+  to the browser, and are never committed.
+
 ## Data
 
-League profiles are stored in `backend/data/ffh.sqlite3` (override with `FFH_DATA_DIR`).
+League profiles and ESPN cookies are stored in `backend/data/ffh.sqlite3` (override with `FFH_DATA_DIR`).
 The Sleeper player list is cached there for a day, as Sleeper asks.

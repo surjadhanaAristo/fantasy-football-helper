@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from app import config
 from app.analysis.scoring import scoring_format
 from app.models import LeagueProfile, LeagueSummary
+from app.platforms.espn import EspnAuthError, EspnClient, EspnError, parse_league_id
 from app.platforms.sleeper import SleeperClient, SleeperError
 from app.store import ProfileStore, summarize
 
@@ -23,6 +24,7 @@ FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
 async def lifespan(app: FastAPI):
     async with httpx.AsyncClient(timeout=30) as http:
         app.state.sleeper = SleeperClient(http)
+        app.state.espn = EspnClient(http)
         app.state.store = ProfileStore()
         yield
 
@@ -33,6 +35,10 @@ app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_meth
 
 def sleeper() -> SleeperClient:
     return app.state.sleeper
+
+
+def espn() -> EspnClient:
+    return app.state.espn
 
 
 def store() -> ProfileStore:
@@ -65,13 +71,15 @@ def _view(p: LeagueProfile) -> ProfileView:
     return ProfileView(profile=p, scoring_format=scoring_format(p.settings))
 
 
-async def _guard(coro):
+async def _guard(coro, platform: str = "Sleeper"):
     try:
         return await coro
-    except SleeperError as e:
+    except EspnAuthError as e:
+        raise HTTPException(401, str(e))
+    except (SleeperError, EspnError) as e:
         raise HTTPException(404, str(e))
     except httpx.HTTPError as e:
-        raise HTTPException(502, f"Couldn't reach Sleeper: {e}")
+        raise HTTPException(502, f"Couldn't reach {platform}: {e}")
 
 
 @app.get("/api/health")
@@ -98,6 +106,31 @@ async def sleeper_import(body: SleeperImport, client: SleeperClient = Depends(sl
     return _view(profile)
 
 
+class EspnImport(BaseModel):
+    league: str
+    """The league id, or the league's URL from the browser."""
+    season: str | None = None
+    espn_s2: str | None = None
+    swid: str | None = None
+
+
+@app.post("/api/espn/import", response_model=ProfileView)
+async def espn_import(body: EspnImport, client: EspnClient = Depends(espn), db: ProfileStore = Depends(store)):
+    try:
+        league_id = parse_league_id(body.league)
+    except EspnError as e:
+        raise HTTPException(400, str(e))
+    creds = {"espn_s2": body.espn_s2.strip(), "swid": body.swid.strip()} if body.espn_s2 and body.swid else {}
+    profile = await _guard(client.import_league(league_id, body.season, **creds), "ESPN")
+    old = db.get(profile.id)
+    if old and not profile.my_team_id:
+        profile.my_team_id = old.my_team_id
+    db.save(profile)
+    if creds:
+        db.save_credentials(profile.id, creds)
+    return _view(profile)
+
+
 @app.get("/api/profiles", response_model=list[LeagueSummary])
 def list_profiles(db: ProfileStore = Depends(store)):
     return db.summaries()
@@ -112,16 +145,18 @@ def get_profile(profile_id: str, db: ProfileStore = Depends(store)):
 
 
 @app.post("/api/profiles/{profile_id}/refresh", response_model=ProfileView)
-async def refresh_profile(profile_id: str, client: SleeperClient = Depends(sleeper),
-                          db: ProfileStore = Depends(store)):
+async def refresh_profile(profile_id: str, sleeper_client: SleeperClient = Depends(sleeper),
+                          espn_client: EspnClient = Depends(espn), db: ProfileStore = Depends(store)):
     old = db.get(profile_id)
     if not old:
         raise HTTPException(404, "League not found.")
-    if old.platform != "sleeper":
-        raise HTTPException(400, f"Refreshing {old.platform} leagues isn't supported yet.")
-    new = await _guard(client.import_league(old.league_id, old.platform_user_id))
-    if not new.platform_user_id and old.my_team_id:
-        new.my_team_id = old.my_team_id
+    if old.platform == "espn":
+        new = await _guard(espn_client.import_league(old.league_id, old.season,
+                                                     **db.get_credentials(profile_id)), "ESPN")
+    else:
+        new = await _guard(sleeper_client.import_league(old.league_id, old.platform_user_id))
+    if not new.my_team_id:
+        new.my_team_id = old.my_team_id  # keep a team picked by hand
     db.save(new)
     return _view(new)
 

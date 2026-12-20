@@ -29,6 +29,8 @@ export const api = {
   setMyTeam: (id: string, teamId: string) =>
     call<LeagueSummary>(`/profiles/${enc(id)}/my-team`, { method: 'PUT', body: JSON.stringify({ team_id: teamId }) }),
   sleeperLeagues: (username: string) => call<SleeperLookupResult>('/sleeper/leagues', post({ username })),
+  espnImport: (body: { league: string; espn_s2?: string; swid?: string }) =>
+    call<ProfileView>('/espn/import', post(body)),
   sleeperImport: (leagueId: string, userId: string) =>
     call<ProfileView>('/sleeper/import', post({ league_id: leagueId, user_id: userId })),
 }

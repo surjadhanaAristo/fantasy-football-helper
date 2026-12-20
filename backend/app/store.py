@@ -1,5 +1,6 @@
 """League profiles saved in a small SQLite file, one JSON document per league."""
 
+import json
 import sqlite3
 from contextlib import contextmanager
 from pathlib import Path
@@ -14,6 +15,9 @@ class ProfileStore:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with self._conn() as c:
             c.execute("CREATE TABLE IF NOT EXISTS profiles (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
+            # Login cookies for private leagues. Kept apart from profiles so they never
+            # reach the browser through the profile endpoints.
+            c.execute("CREATE TABLE IF NOT EXISTS credentials (profile_id TEXT PRIMARY KEY, data TEXT NOT NULL)")
 
     @contextmanager
     def _conn(self):
@@ -36,7 +40,18 @@ class ProfileStore:
 
     def delete(self, profile_id: str) -> bool:
         with self._conn() as c:
+            c.execute("DELETE FROM credentials WHERE profile_id = ?", (profile_id,))
             return c.execute("DELETE FROM profiles WHERE id = ?", (profile_id,)).rowcount > 0
+
+    def save_credentials(self, profile_id: str, creds: dict[str, str]) -> None:
+        with self._conn() as c:
+            c.execute("INSERT OR REPLACE INTO credentials (profile_id, data) VALUES (?, ?)",
+                      (profile_id, json.dumps(creds)))
+
+    def get_credentials(self, profile_id: str) -> dict[str, str]:
+        with self._conn() as c:
+            row = c.execute("SELECT data FROM credentials WHERE profile_id = ?", (profile_id,)).fetchone()
+        return json.loads(row[0]) if row else {}
 
     def all(self) -> list[LeagueProfile]:
         with self._conn() as c:
