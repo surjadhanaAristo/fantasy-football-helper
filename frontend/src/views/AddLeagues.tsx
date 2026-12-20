@@ -127,7 +127,7 @@ function EspnPanel() {
     } catch (err) {
       const message = (err as Error).message
       setError(message)
-      if (/private/i.test(message)) setIsPrivate(true)
+      if (/private/i.test(message)) setIsPrivate(true) // also covers ESPN's not-found answer
     } finally {
       setBusy(false)
     }

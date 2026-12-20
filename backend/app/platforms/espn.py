@@ -68,7 +68,8 @@ class EspnClient:
                 "This ESPN league is private. Add your espn_s2 and SWID cookies to import it."
                 if not cookies else "ESPN rejected those cookies. They may have expired; copy them again.")
         if resp.status_code == 404:
-            raise EspnError(f"No ESPN league {league_id} for the {season} season.")
+            hint = "" if cookies else " If it's a private league, add your cookies and try again."
+            raise EspnError(f"ESPN couldn't find league {league_id} for the {season} season.{hint}")
         resp.raise_for_status()
         if "json" not in resp.headers.get("content-type", ""):
             # ESPN sometimes answers a private league with an HTML login page instead of a 401.
