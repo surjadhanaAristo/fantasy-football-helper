@@ -1,4 +1,4 @@
-import type { LeagueSummary, ProfileView, SleeperLookupResult } from './types'
+import type { LeagueSummary, ProfileView, SleeperLookupResult, WeekReport } from './types'
 
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`/api${path}`, {
@@ -24,6 +24,8 @@ const enc = encodeURIComponent
 export const api = {
   profiles: () => call<LeagueSummary[]>('/profiles'),
   profile: (id: string) => call<ProfileView>(`/profiles/${enc(id)}`),
+  week: (id: string, week?: number) =>
+    call<WeekReport>(`/profiles/${enc(id)}/week${week ? `?week=${week}` : ''}`),
   refresh: (id: string) => call<ProfileView>(`/profiles/${enc(id)}/refresh`, { method: 'POST' }),
   remove: (id: string) => call<{ deleted: string }>(`/profiles/${enc(id)}`, { method: 'DELETE' }),
   setMyTeam: (id: string, teamId: string) =>

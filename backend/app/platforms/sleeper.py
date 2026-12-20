@@ -16,6 +16,7 @@ from app import config
 from app.models import LeagueProfile, LeagueSettings, LeagueSummary, Player, Record, Team
 
 NON_STARTING_SLOTS = {"BN", "IR", "TAXI"}
+_POSITIONS = "&".join(f"position[]={p}" for p in ("QB", "RB", "WR", "TE", "K", "DEF"))
 EMPTY_SLOT = "0"
 
 
@@ -29,6 +30,7 @@ class SleeperClient:
         self._client = client or httpx.AsyncClient(timeout=30)
         self._base = (base_url or config.SLEEPER_BASE_URL).rstrip("/")
         self._cache_dir = cache_dir or config.DATA_DIR
+        self._cache: dict[tuple, tuple[float, object]] = {}
 
     async def _get(self, path: str) -> Any:
         resp = await self._client.get(f"{self._base}{path}")
@@ -43,6 +45,46 @@ class SleeperClient:
     async def current_week(self) -> int:
         state = await self._get("/state/nfl")
         return int(state.get("display_week") or state.get("week") or 1)
+
+    async def _cached(self, key: tuple, max_age: float, path: str):
+        hit = self._cache.get(key)
+        if hit and time.time() - hit[0] < max_age:
+            return hit[1]
+        # These endpoints live beside /v1 rather than under it.
+        resp = await self._client.get(self._base.removesuffix("/v1") + path)
+        resp.raise_for_status()
+        data = resp.json() or []
+        self._cache[key] = (time.time(), data)
+        return data
+
+    async def projections(self, season: str, week: int) -> dict[str, dict]:
+        """Weekly projections by Sleeper player id, cached for 20 minutes.
+
+        Sleeper serves these (from Rotowire) on an undocumented endpoint. Each entry has
+        "stats" keyed by Sleeper stat names, plus "team" and "opponent".
+        """
+        rows = await self._cached(("proj", season, week), 20 * 60,
+                                  f"/projections/nfl/{season}/{week}?season_type=regular&{_POSITIONS}")
+        return {str(r["player_id"]): r for r in rows if r.get("player_id")}
+
+    async def stats(self, season: str, week: int) -> dict[str, dict]:
+        """This week's real stats so far, by Sleeper player id. Cached for 2 minutes."""
+        rows = await self._cached(("stats", season, week), 120,
+                                  f"/stats/nfl/{season}/{week}?season_type=regular&{_POSITIONS}")
+        return {str(r["player_id"]): r for r in rows if r.get("player_id")}
+
+    async def game_status(self, season: str, week: int) -> dict[str, str]:
+        """NFL team -> "pre_game", "in_game" or "complete" for this week. Cached for 2 minutes."""
+        games = await self._cached(("schedule", season), 120, f"/schedule/nfl/regular/{season}")
+        out = {}
+        for g in games:
+            if g.get("week") == week:
+                for side in ("home", "away"):
+                    out[g[side]] = g.get("status") or "pre_game"
+        return out
+
+    async def matchups(self, league_id: str, week: int) -> list[dict]:
+        return await self._get(f"/league/{league_id}/matchups/{week}") or []
 
     async def get_user(self, username: str) -> dict:
         user = await self._get(f"/user/{username.strip()}")

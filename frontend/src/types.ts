@@ -73,3 +73,65 @@ export interface SleeperLookupResult {
   season: string
   leagues: LeagueSummary[]
 }
+
+// Mirrors backend/app/analysis/week.py.
+
+export interface ProjectedPlayer {
+  id: string
+  name: string
+  position: string | null
+  nfl_team: string | null
+  opponent: string | null
+  injury_status: string | null
+  projected: number
+  actual: number | null
+  expected: number
+  game_status: 'pre_game' | 'in_game' | 'complete'
+  locked: boolean
+  note: string | null
+}
+
+export interface LineupSlot {
+  slot: string
+  current: ProjectedPlayer | null
+  best: ProjectedPlayer | null
+}
+
+export interface Move {
+  start: ProjectedPlayer
+  bench: ProjectedPlayer | null
+  slot: string
+  gain: number
+}
+
+export interface WaiverPick {
+  player: ProjectedPlayer
+  gain: number
+  replaces: ProjectedPlayer | null
+}
+
+export interface Matchup {
+  opponent_name: string
+  my_expected: number
+  my_best_expected: number
+  opponent_expected: number
+  win_probability: number
+  my_live: number | null
+  opponent_live: number | null
+  opponent_lineup: (ProjectedPlayer | null)[]
+}
+
+export interface WeekReport {
+  profile_id: string
+  season: string
+  week: number
+  team_name: string
+  expected_current: number
+  expected_best: number
+  lineup: LineupSlot[]
+  moves: Move[]
+  warnings: string[]
+  bench: ProjectedPlayer[]
+  waivers: WaiverPick[]
+  matchup: Matchup | null
+}

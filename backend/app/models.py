@@ -49,6 +49,8 @@ class LeagueSettings(BaseModel):
     reserve_slots: int = 0
     scoring: dict[str, float]
     """Points per stat, keyed by Sleeper's stat names (pass_td, rec, rush_yd, ...)."""
+    scoring_by_position: dict[str, dict[str, float]] = Field(default_factory=dict)
+    """Position-specific values that replace the ones above, like ESPN's D/ST-only rules."""
     num_teams: int
     playoff_week_start: int | None = None
     is_superflex: bool = False

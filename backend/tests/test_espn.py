@@ -15,7 +15,8 @@ def test_settings():
     s = build_profile(fx.LEAGUE).settings
     assert s.roster_slots == ["QB", "RB", "RB", "WR", "WR", "TE", "FLEX", "K", "DEF"]
     assert s.bench_slots == 2 and s.reserve_slots == 1 and s.playoff_week_start == 15
-    assert s.scoring["pass_yd"] == 0.04 and s.scoring["rec"] == 1 and s.scoring["bonus_rec_te"] == 0.5
+    assert s.scoring["pass_yd"] == 0.04 and s.scoring["rec"] == 1
+    assert s.scoring_by_position == {"TE": {"rec": 1.5}, "DEF": {"sack": 1.0}}
     assert s.scoring["fgm_0_39"] == 3 and s.scoring["espn_999"] == 2
     assert scoring_format(s) == "PPR + TE premium"
 

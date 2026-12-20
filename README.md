@@ -43,6 +43,19 @@ cd backend && python -m pytest
   cookies from a signed-in browser. They are stored only in the local database, are never sent back
   to the browser, and are never committed.
 
+## Weekly tools
+
+Each league's **Week** tab shows, for this week or next:
+
+- your matchup, with live scores, expected finals and a rough win probability;
+- lineup moves that raise your projected score, skipping players whose games have started;
+- free agents who would improve your best lineup.
+
+Projections, live stats and NFL game status come from Sleeper's public endpoints and are
+scored with each league's own rules, so they work the same for ESPN leagues. The logic lives in
+`backend/app/analysis/` (`week.py`, `lineup.py`, `projections.py`); constants such as the
+injury discounts and the in-game estimate sit at the top of `week.py` for tinkering.
+
 ## Data
 
 League profiles and ESPN cookies are stored in `backend/data/ffh.sqlite3` (override with `FFH_DATA_DIR`).

@@ -24,7 +24,7 @@ LEAGUE = {
             {"statId": 24, "points": 0.1}, {"statId": 25, "points": 6},
             {"statId": 42, "points": 0.1}, {"statId": 43, "points": 6},
             {"statId": 53, "points": 1, "pointsOverrides": {"6": 1.5}},
-            {"statId": 80, "points": 3}, {"statId": 999, "points": 2},
+            {"statId": 80, "points": 3}, {"statId": 99, "points": 0, "pointsOverrides": {"16": 1.0}}, {"statId": 999, "points": 2},
         ]},
     },
     "teams": [

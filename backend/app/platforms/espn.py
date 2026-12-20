@@ -56,13 +56,17 @@ class EspnClient:
         self._base = (base_url or config.ESPN_BASE_URL).rstrip("/")
 
     async def fetch_league(self, league_id: str, season: str, espn_s2: str | None = None,
-                           swid: str | None = None) -> dict:
+                           swid: str | None = None, views: tuple[str, ...] = VIEWS,
+                           scoring_period: int | None = None) -> dict:
         headers = {"Accept": "application/json"}
         cookies = bool(espn_s2 and swid)
         if cookies:
             headers["Cookie"] = f"espn_s2={espn_s2.strip()}; SWID={normalize_swid(swid)}"
         url = f"{self._base}/seasons/{season}/segments/0/leagues/{league_id}"
-        resp = await self._client.get(url, params=[("view", v) for v in VIEWS], headers=headers)
+        params = [("view", v) for v in views]
+        if scoring_period:
+            params.append(("scoringPeriodId", str(scoring_period)))
+        resp = await self._client.get(url, params=params, headers=headers)
         if resp.status_code in (401, 403):
             raise EspnAuthError(
                 "This ESPN league is private. Add your espn_s2 and SWID cookies to import it."
@@ -77,6 +81,25 @@ class EspnClient:
         data = resp.json()
         return data[0] if isinstance(data, list) else data
 
+    async def matchup(self, league_id: str, season: str, week: int, team_id: str,
+                      espn_s2: str | None = None, swid: str | None = None) -> dict | None:
+        """This week's game for one team: {"opponent_id", "points", "opponent_points"}."""
+        data = await self.fetch_league(league_id, season, espn_s2, swid,
+                                       views=("mMatchupScore", "mSettings"), scoring_period=week)
+        periods = ((data.get("settings") or {}).get("scheduleSettings") or {}).get("matchupPeriods") or {}
+        period = next((int(mp) for mp, weeks in periods.items() if week in weeks), week)
+        for game in data.get("schedule") or []:
+            if game.get("matchupPeriodId") != period:
+                continue
+            home, away = game.get("home") or {}, game.get("away") or {}
+            for me, opp in ((home, away), (away, home)):
+                if str(me.get("teamId")) == team_id:
+                    if not opp:
+                        return None  # a bye week in the playoffs
+                    pts = lambda side: float(side.get("totalPointsLive") or side.get("totalPoints") or 0)
+                    return {"opponent_id": str(opp.get("teamId")), "points": pts(me), "opponent_points": pts(opp)}
+        return None
+
     async def import_league(self, league_id: str, season: str | None = None, espn_s2: str | None = None,
                             swid: str | None = None) -> LeagueProfile:
         season = season or default_season()
@@ -84,17 +107,23 @@ class EspnClient:
         return build_profile(data, swid)
 
 
-def _scoring(items: list[dict]) -> dict[str, float]:
+def _scoring(items: list[dict]) -> tuple[dict[str, float], dict[str, dict[str, float]]]:
+    """League-wide points per stat, plus position-specific overrides (ESPN often scores
+    D/ST stats only through an override for the D/ST slot)."""
     scoring: dict[str, float] = defaultdict(float)
+    by_pos: dict[str, dict[str, float]] = defaultdict(lambda: defaultdict(float))
     for item in items:
         sid, pts = item.get("statId"), float(item.get("points") or 0)
         name, per = C.SCORING_STATS.get(sid, (f"espn_{sid}", 1))
         scoring[name] += pts / per
-        # A TE-only reception value is ESPN's version of a TE premium.
-        te_override = (item.get("pointsOverrides") or {}).get("6")
-        if name == "rec" and te_override is not None:
-            scoring["bonus_rec_te"] += float(te_override) - pts
-    return {k: round(v, 4) for k, v in scoring.items() if v}
+        for slot, value in (item.get("pointsOverrides") or {}).items():
+            pos = C.LINEUP_SLOTS.get(int(slot))
+            if pos:
+                by_pos[pos][name] += float(value) / per
+    flat = {k: round(v, 4) for k, v in scoring.items() if v}
+    overrides = {pos: {k: round(v, 4) for k, v in rules.items() if round(v, 4) != flat.get(k, 0)}
+                 for pos, rules in by_pos.items()}
+    return flat, {pos: rules for pos, rules in overrides.items() if rules}
 
 
 def _slots(counts: dict[str, int]) -> tuple[list[str], int, int]:
@@ -181,6 +210,7 @@ def build_profile(data: dict, swid: str | None = None) -> LeagueProfile:
             my_team_id = team.team_id
 
     league_id = str(data.get("id"))
+    scoring, scoring_by_position = _scoring((settings.get("scoringSettings") or {}).get("scoringItems") or [])
     return LeagueProfile(
         id=f"espn:{league_id}",
         platform="espn",
@@ -191,7 +221,8 @@ def build_profile(data: dict, swid: str | None = None) -> LeagueProfile:
             roster_slots=roster_slots,
             bench_slots=bench_slots,
             reserve_slots=ir_slots,
-            scoring=_scoring((settings.get("scoringSettings") or {}).get("scoringItems") or []),
+            scoring=scoring,
+            scoring_by_position=scoring_by_position,
             num_teams=int(settings.get("size") or len(teams)),
             playoff_week_start=regular_season_weeks + 1 if regular_season_weeks else None,
             is_superflex="SUPER_FLEX" in roster_slots or roster_slots.count("QB") > 1,

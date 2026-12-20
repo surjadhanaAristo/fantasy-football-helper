@@ -1,21 +1,18 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import type { LeagueProfile, Player, ProfileView, Team } from '../types'
+import { SLOT_LABELS } from './slots'
+import { WeekTab } from './WeekTab'
 
-type Tab = 'roster' | 'standings' | 'settings'
+type Tab = 'week' | 'roster' | 'standings' | 'settings'
 
-const SLOT_LABELS: { [slot: string]: string } = {
-  FLEX: 'W/R/T',
-  SUPER_FLEX: 'SFLX',
-  REC_FLEX: 'W/T',
-  WRRB_FLEX: 'W/R',
-  IDP_FLEX: 'IDP',
-}
+
+const TAB_LABELS: { [t in Tab]: string } = { week: 'Week', roster: 'Rosters', standings: 'Standings', settings: 'Settings' }
 
 export function LeagueView({ id }: { id: string }) {
   const [view, setView] = useState<ProfileView | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [tab, setTab] = useState<Tab>('roster')
+  const [tab, setTab] = useState<Tab>('week')
   const [teamId, setTeamId] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -71,13 +68,14 @@ export function LeagueView({ id }: { id: string }) {
       </div>
 
       <nav className="tabs">
-        {(['roster', 'standings', 'settings'] as Tab[]).map((t) => (
+        {(['week', 'roster', 'standings', 'settings'] as Tab[]).map((t) => (
           <button key={t} className={tab === t ? 'tab active' : 'tab'} onClick={() => setTab(t)}>
-            {t === 'roster' ? 'Rosters' : t[0].toUpperCase() + t.slice(1)}
+            {TAB_LABELS[t]}
           </button>
         ))}
       </nav>
 
+      {tab === 'week' && <WeekTab key={p.imported_at} profileId={p.id} hasTeam={!!p.my_team_id} />}
       {tab === 'roster' && (
         <>
           <div className="row">

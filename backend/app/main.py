@@ -1,6 +1,7 @@
 """HTTP API for the web app. Run with: uvicorn app.main:app --reload"""
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import httpx
@@ -12,6 +13,8 @@ from pydantic import BaseModel
 
 from app import config
 from app.analysis.scoring import scoring_format
+from app.analysis.week import WeekData, WeekReport, build_week_report
+from app.platforms.idmap import to_sleeper_ids
 from app.models import LeagueProfile, LeagueSummary
 from app.platforms.espn import EspnAuthError, EspnClient, EspnError, parse_league_id
 from app.platforms.sleeper import SleeperClient, SleeperError
@@ -144,21 +147,64 @@ def get_profile(profile_id: str, db: ProfileStore = Depends(store)):
     return _view(p)
 
 
-@app.post("/api/profiles/{profile_id}/refresh", response_model=ProfileView)
-async def refresh_profile(profile_id: str, sleeper_client: SleeperClient = Depends(sleeper),
-                          espn_client: EspnClient = Depends(espn), db: ProfileStore = Depends(store)):
-    old = db.get(profile_id)
-    if not old:
-        raise HTTPException(404, "League not found.")
+async def _reimport(old: LeagueProfile, db: ProfileStore) -> LeagueProfile:
     if old.platform == "espn":
-        new = await _guard(espn_client.import_league(old.league_id, old.season,
-                                                     **db.get_credentials(profile_id)), "ESPN")
+        new = await _guard(espn().import_league(old.league_id, old.season,
+                                                **db.get_credentials(old.id)), "ESPN")
     else:
-        new = await _guard(sleeper_client.import_league(old.league_id, old.platform_user_id))
+        new = await _guard(sleeper().import_league(old.league_id, old.platform_user_id))
     if not new.my_team_id:
         new.my_team_id = old.my_team_id  # keep a team picked by hand
     db.save(new)
-    return _view(new)
+    return new
+
+
+@app.post("/api/profiles/{profile_id}/refresh", response_model=ProfileView)
+async def refresh_profile(profile_id: str, db: ProfileStore = Depends(store)):
+    old = db.get(profile_id)
+    if not old:
+        raise HTTPException(404, "League not found.")
+    return _view(await _reimport(old, db))
+
+
+async def _matchup(p: LeagueProfile, week: int, db: ProfileStore) -> dict | None:
+    """This week's opponent and live scores. Best effort: the report still works without it."""
+    try:
+        if p.platform == "espn":
+            return await espn().matchup(p.league_id, p.season, week, p.my_team_id, **db.get_credentials(p.id))
+        games = await sleeper().matchups(p.league_id, week)
+        mine = next((g for g in games if str(g.get("roster_id")) == p.my_team_id), None)
+        if not mine or mine.get("matchup_id") is None:
+            return None
+        opp = next((g for g in games if g.get("matchup_id") == mine["matchup_id"] and g is not mine), None)
+        if not opp:
+            return None
+        pts = lambda g: float(g.get("custom_points") or g.get("points") or 0)
+        return {"opponent_id": str(opp["roster_id"]), "points": pts(mine), "opponent_points": pts(opp)}
+    except (HTTPException, httpx.HTTPError, EspnError, SleeperError):
+        return None
+
+
+@app.get("/api/profiles/{profile_id}/week", response_model=WeekReport)
+async def week_report(profile_id: str, week: int | None = None, db: ProfileStore = Depends(store)):
+    p = db.get(profile_id)
+    if not p:
+        raise HTTPException(404, "League not found.")
+    if datetime.now(timezone.utc) - p.imported_at > timedelta(minutes=10):
+        p = await _reimport(p, db)  # lineups and injuries change through the week
+    if not p.my_team_id:
+        raise HTTPException(400, "Pick your team in this league first.")
+    week = week or await _guard(sleeper().current_week())
+    sc = sleeper()
+    data = WeekData(
+        week=week,
+        projections=await _guard(sc.projections(p.season, week)),
+        to_sleeper_id=to_sleeper_ids(p, await _guard(sc.players()) if p.platform != "sleeper" else {}),
+        actual_stats=await _guard(sc.stats(p.season, week)),
+        game_status=await _guard(sc.game_status(p.season, week)),
+        matchup=await _matchup(p, week, db),
+    )
+    return build_week_report(p, data)
 
 
 class MyTeam(BaseModel):

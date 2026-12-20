@@ -80,7 +80,7 @@ input, select {
 
 .league-head .row { margin-top: 0.75rem; }
 .tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin-top: 1rem; overflow-x: auto; }
-.tab { flex: 1; min-height: 44px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); font-size: 1rem; cursor: pointer; }
+.tab { flex: 1; white-space: nowrap; padding: 0 0.5rem; min-height: 44px; background: none; border: none; border-bottom: 3px solid transparent; color: var(--muted); font-size: 1rem; cursor: pointer; }
 .tab.active { color: var(--text); border-bottom-color: var(--accent); font-weight: 600; }
 
 .table { width: 100%; border-collapse: collapse; font-size: 0.95rem; }
@@ -97,3 +97,24 @@ input, select {
 .help ol { padding-left: 1.2rem; }
 .link { color: var(--accent); text-decoration: underline; }
 code { background: var(--bg); padding: 0.1rem 0.3rem; border-radius: 4px; }
+
+.loading { opacity: 0.6; transition: opacity 0.2s; }
+.segmented { display: inline-flex; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.segmented button { min-height: 36px; padding: 0 0.9rem; background: none; border: none; color: var(--muted); font-size: 0.9rem; cursor: pointer; }
+.segmented button.active { background: var(--panel); color: var(--text); font-weight: 600; }
+.panel-warn { border-color: var(--warn); }
+.good { color: var(--accent); }
+.move { display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; padding: 0.6rem 0; border-top: 1px solid var(--line); }
+.move:first-child { border-top: none; }
+.tag-in, .tag-out { display: inline-block; width: 2.6rem; font-size: 0.7rem; font-weight: 700; text-transform: uppercase; }
+.tag-in { color: var(--accent); }
+.tag-out { color: var(--danger); }
+.gain { font-weight: 700; color: var(--accent); white-space: nowrap; }
+.gain-small { color: var(--muted); }
+.pts { display: flex; flex-direction: column; align-items: flex-end; font-variant-numeric: tabular-nums; }
+.player-row.dim { opacity: 0.5; }
+.player-row.highlight .player-name { color: var(--accent); font-weight: 600; }
+.matchup .vs { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; text-align: center; gap: 0.5rem; }
+.matchup .score { font-size: 2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.winbar { height: 8px; border-radius: 999px; background: var(--danger); overflow: hidden; margin: 0.75rem 0 0.25rem; }
+.winbar div { height: 100%; background: var(--accent); }
