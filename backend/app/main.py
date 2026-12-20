@@ -1,0 +1,159 @@
+"""HTTP API for the web app. Run with: uvicorn app.main:app --reload"""
+
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+import httpx
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel
+
+from app import config
+from app.analysis.scoring import scoring_format
+from app.models import LeagueProfile, LeagueSummary
+from app.platforms.sleeper import SleeperClient, SleeperError
+from app.store import ProfileStore, summarize
+
+FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    async with httpx.AsyncClient(timeout=30) as http:
+        app.state.sleeper = SleeperClient(http)
+        app.state.store = ProfileStore()
+        yield
+
+
+app = FastAPI(title="Fantasy Football Helper", lifespan=lifespan)
+app.add_middleware(CORSMiddleware, allow_origins=config.CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
+
+
+def sleeper() -> SleeperClient:
+    return app.state.sleeper
+
+
+def store() -> ProfileStore:
+    return app.state.store
+
+
+class SleeperLookup(BaseModel):
+    username: str
+    season: str | None = None
+
+
+class SleeperLookupResult(BaseModel):
+    user_id: str
+    display_name: str
+    season: str
+    leagues: list[LeagueSummary]
+
+
+class SleeperImport(BaseModel):
+    league_id: str
+    user_id: str | None = None
+
+
+class ProfileView(BaseModel):
+    profile: LeagueProfile
+    scoring_format: str
+
+
+def _view(p: LeagueProfile) -> ProfileView:
+    return ProfileView(profile=p, scoring_format=scoring_format(p.settings))
+
+
+async def _guard(coro):
+    try:
+        return await coro
+    except SleeperError as e:
+        raise HTTPException(404, str(e))
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Couldn't reach Sleeper: {e}")
+
+
+@app.get("/api/health")
+def health():
+    return {"ok": True}
+
+
+@app.post("/api/sleeper/leagues", response_model=SleeperLookupResult)
+async def sleeper_leagues(body: SleeperLookup, client: SleeperClient = Depends(sleeper),
+                          db: ProfileStore = Depends(store)):
+    user, leagues = await _guard(client.find_leagues(body.username, body.season))
+    saved = {s.id: s for s in db.summaries()}
+    leagues = [saved.get(lg.id, lg) for lg in leagues]
+    season = body.season or (leagues[0].season if leagues else await _guard(client.current_season()))
+    return SleeperLookupResult(user_id=user["user_id"], display_name=user.get("display_name") or body.username,
+                               season=season, leagues=leagues)
+
+
+@app.post("/api/sleeper/import", response_model=ProfileView)
+async def sleeper_import(body: SleeperImport, client: SleeperClient = Depends(sleeper),
+                         db: ProfileStore = Depends(store)):
+    profile = await _guard(client.import_league(body.league_id, body.user_id))
+    db.save(profile)
+    return _view(profile)
+
+
+@app.get("/api/profiles", response_model=list[LeagueSummary])
+def list_profiles(db: ProfileStore = Depends(store)):
+    return db.summaries()
+
+
+@app.get("/api/profiles/{profile_id}", response_model=ProfileView)
+def get_profile(profile_id: str, db: ProfileStore = Depends(store)):
+    p = db.get(profile_id)
+    if not p:
+        raise HTTPException(404, "League not found.")
+    return _view(p)
+
+
+@app.post("/api/profiles/{profile_id}/refresh", response_model=ProfileView)
+async def refresh_profile(profile_id: str, client: SleeperClient = Depends(sleeper),
+                          db: ProfileStore = Depends(store)):
+    old = db.get(profile_id)
+    if not old:
+        raise HTTPException(404, "League not found.")
+    if old.platform != "sleeper":
+        raise HTTPException(400, f"Refreshing {old.platform} leagues isn't supported yet.")
+    new = await _guard(client.import_league(old.league_id, old.platform_user_id))
+    if not new.platform_user_id and old.my_team_id:
+        new.my_team_id = old.my_team_id
+    db.save(new)
+    return _view(new)
+
+
+class MyTeam(BaseModel):
+    team_id: str
+
+
+@app.put("/api/profiles/{profile_id}/my-team", response_model=LeagueSummary)
+def set_my_team(profile_id: str, body: MyTeam, db: ProfileStore = Depends(store)):
+    p = db.get(profile_id)
+    if not p:
+        raise HTTPException(404, "League not found.")
+    if body.team_id not in {t.team_id for t in p.teams}:
+        raise HTTPException(400, "That team isn't in this league.")
+    p.my_team_id = body.team_id
+    db.save(p)
+    return summarize(p)
+
+
+@app.delete("/api/profiles/{profile_id}")
+def delete_profile(profile_id: str, db: ProfileStore = Depends(store)):
+    if not db.delete(profile_id):
+        raise HTTPException(404, "League not found.")
+    return {"deleted": profile_id}
+
+
+# Serve the built front end from the same server, so one process runs the whole app.
+if FRONTEND_DIST.exists():
+    app.mount("/assets", StaticFiles(directory=FRONTEND_DIST / "assets"), name="assets")
+
+    @app.get("/{path:path}", include_in_schema=False)
+    def spa(path: str):
+        file = FRONTEND_DIST / path
+        return FileResponse(file if path and file.is_file() else FRONTEND_DIST / "index.html")
