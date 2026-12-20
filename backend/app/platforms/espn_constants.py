@@ -66,5 +66,7 @@ SCORING_STATS: dict[int, tuple[str, float]] = {
     131: ("yds_allow_300_349", 1), 132: ("yds_allow_350_399", 1), 133: ("yds_allow_400_449", 1),
     134: ("yds_allow_450_499", 1), 135: ("yds_allow_500_549", 1), 136: ("yds_allow_550p", 1),
     198: ("fgm_50_59", 1), 200: ("fgmiss_50_59", 1), 201: ("fgm_60p", 1), 203: ("fgmiss_60p", 1),
+    204: ("off_2pt_ret", 1), 205: ("def_2pt", 1), 206: ("def_2pt", 1),
+    207: ("off_1pt_safe", 1), 208: ("def_1pt_safe", 1), 209: ("def_1pt_safe", 1),
     211: ("pass_fd", 1), 212: ("rush_fd", 1), 213: ("rec_fd", 1),
 }
